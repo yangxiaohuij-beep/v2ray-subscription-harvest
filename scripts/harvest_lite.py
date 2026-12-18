@@ -1035,6 +1035,14 @@ def write_bundles(results: list, status: dict) -> int:
 
     def publish(name: str, uris: list[str], note: str) -> None:
         if not uris:
+            # 没有满足条件的配置时，必须把上一次的旧包删掉——否则旧文件会一直留在
+            # bundles/ 里被每日导出，看起来像「今日包」，其实是过期内容（2026-12-13 起
+            # best.txt 就停在 74 条旧数据上，直到 12-18 才被发现）。
+            stale = BUNDLE_DIR / f"{name}.txt"
+            if stale.exists():
+                stale.unlink()
+                (BUNDLE_DIR / f"{name}-base64.txt").unlink(missing_ok=True)
+                log(f"⚠️ {name}: 没有满足条件的配置，已删除过期的 {name}.txt")
             return
         text = "\n".join(uris)
         (BUNDLE_DIR / f"{name}.txt").write_text(
@@ -1055,8 +1063,16 @@ def write_bundles(results: list, status: dict) -> int:
     publish("tls", [uri for _, _, uri in ranked
                     if "security=tls" in uri.lower() or "tls" in uri.lower()],
             "Configs declaring TLS.")
-    publish("best", [uri for score, _, uri in ranked if score >= 85][:2000],
-            "Only from sources scoring 85+. Fewer, and better. The app's default source.")
+    best_uris = [uri for score, _, uri in ranked if score >= 85][:2000]
+    best_note = "Only from sources scoring 85+. Fewer, and better. The app's default source."
+    if len(best_uris) < 100:
+        # 源池整体质量下滑时（2026-12 实测：无任何源达到 85 分，最高 81.4），硬阈值会让
+        # best 归零。此时退化为「按来源分数取前 2000 条」，并在头部注明真实口径。
+        log(f"⚠️ best: 分数≥85 的配置只有 {len(best_uris)} 条，回退为按来源分数取前 2000 条")
+        best_uris = everything[:2000]
+        best_note = ("Fallback: no source reached 85 this run — top 2000 configs by source score "
+                     "(sources scored below 85).")
+    publish("best", best_uris, best_note)
     index = ["# The subscription bundles this project publishes.",
              "#",
              f"# Generated {now_iso()}.",
