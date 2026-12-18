@@ -53,6 +53,20 @@ def main():
     check("best 条数受 2000 上限约束", n <= 2000, f"{n} 条")
     check("bundles 文件数被正确统计", files > 0, str(files))
 
+    # 阈值降到 70 后：有 75 分的源时，best 应直接用它们、不走 fallback
+    tmp2 = Path(tempfile.mkdtemp())
+    H.BUNDLE_DIR = tmp2
+    results2, status2 = [], {"links": {}}
+    for i in range(2):
+        url = f"https://src.example.net/hi{i}.txt"
+        verdict = H.Verdict(kind="configs", configs=800)
+        verdict.uris = cfg_uris(f"hi{i}-", 800)
+        results2.append((url, verdict, [], []))
+        status2["links"][url] = {"score": 75.0}
+    H.write_bundles(results2, status2)
+    text2 = (tmp2 / "best.txt").read_text(encoding="utf-8")
+    check("75 分源直接进 best（无 fallback）", "Fallback" not in text2 and "scoring 70+" in text2)
+
     print()
     print("全部通过" if not FAIL else f"失败 {len(FAIL)} 项: {FAIL}")
     sys.exit(1 if FAIL else 0)

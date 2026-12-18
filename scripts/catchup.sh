@@ -16,7 +16,7 @@ LOG="$RUN/logs/catchup-$STAMP.log"
 cd "$RUN" || { echo "无法进入 $RUN"; exit 1; }
 mkdir -p logs out
 start=$(date +%s)
-echo "=== 补跑开始 $(date '+%H:%M:%S')（$STAMP）===" >>"$LOG"
+echo "=== 补跑开始 $(date '+%H:%M:%S')（${STAMP}）===" >>"$LOG"
 
 "$PY" -u harvest_lite.py subs prove --workers 40 --timeout 8 --tcp-timeout 2 \
   --max-stale-days 14 --only-new --no-recurse --samples 12 >>"$LOG" 2>&1

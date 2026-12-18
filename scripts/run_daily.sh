@@ -75,7 +75,7 @@ else
   "$PY" -u rebuild_bundles.py --workers 40 --timeout 8 --min-total 500 >>"$LOG" 2>&1
   RRC=$?
   if [ "$RRC" -ne 0 ]; then
-    echo "⚠️ bundles 重建 rc=$RRC（3=唯一配置太少，已保护性保留旧 bundles），继续用旧 bundles 导出" >>"$LOG"
+    echo "⚠️ bundles 重建 rc=${RRC}（3=唯一配置太少，已保护性保留旧 bundles），继续用旧 bundles 导出" >>"$LOG"
   fi
   "$PY" -u make_v2rayn.py "$RUN/subs/bundles" "$RUN/out" >>"$LOG" 2>&1
   VRC=$?

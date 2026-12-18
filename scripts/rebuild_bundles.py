@@ -52,9 +52,16 @@ def read_sources(path: Path) -> list[str]:
     return urls
 
 
-def check(url: str, *, timeout: int, max_bytes: int, per_source: int):
-    response = H.http_get(url, max_bytes=max_bytes, timeout=timeout)
-    verdict = H.classify(response)
+def check(url: str, *, timeout: int, max_bytes: int, per_source: int, attempts: int = 3):
+    """抓一个源；非 configs 结果重试（镜像/链路抖动时同一 URL 常能抓到，见 F-10）。"""
+    verdict = None
+    for i in range(max(1, attempts)):
+        response = H.http_get(url, max_bytes=max_bytes, timeout=timeout)
+        verdict = H.classify(response)
+        if verdict.kind == "configs":
+            break
+        if i + 1 < attempts:
+            time.sleep(3 if i == 0 else 6)
     if verdict.kind != "configs":
         return url, verdict
     verdict.uris = H.CONFIG_URI_RE.findall(verdict.body)[:per_source]
@@ -72,6 +79,8 @@ def main() -> int:
                         help="唯一配置少于这个数就放弃写入（默认 500）")
     parser.add_argument("--limit", type=int, default=0, help="只抓前 N 个源（调试用）")
     parser.add_argument("--dry-run", action="store_true", help="只统计不写文件")
+    parser.add_argument("--attempts", type=int, default=3,
+                        help="每个源最多抓几次（非 configs 结果重试，默认 3）")
     args = parser.parse_args()
 
     if not H.SUBS_FILE.exists():
@@ -90,7 +99,8 @@ def main() -> int:
     alive = 0
     with cf.ThreadPoolExecutor(max_workers=args.workers) as pool:
         futures = [pool.submit(check, url, timeout=args.timeout,
-                               max_bytes=args.max_bytes, per_source=args.per_source)
+                               max_bytes=args.max_bytes, per_source=args.per_source,
+                               attempts=args.attempts)
                    for url in sources]
         for index, future in enumerate(cf.as_completed(futures), 1):
             try:

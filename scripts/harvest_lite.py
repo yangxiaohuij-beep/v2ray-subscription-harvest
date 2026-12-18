@@ -1002,6 +1002,9 @@ BUNDLE_PROTOCOLS = {
     "wireguard": ("wireguard", "warp"),
 }
 BUNDLE_SIZES = {"mini": 100, "lite": 300, "medium": 1000}
+# best 包的最低来源分数。2026-12 源池质量下滑后无人达到 85（最高 81.4），
+# 阈值降到 70 才能保证 best 里有足够的高质量条目（对应约 32 个源，仍是最优的一档）。
+BEST_MIN_SCORE = 70
 
 
 def bundle_header(name: str, count: int, note: str) -> str:
@@ -1063,15 +1066,16 @@ def write_bundles(results: list, status: dict) -> int:
     publish("tls", [uri for _, _, uri in ranked
                     if "security=tls" in uri.lower() or "tls" in uri.lower()],
             "Configs declaring TLS.")
-    best_uris = [uri for score, _, uri in ranked if score >= 85][:2000]
-    best_note = "Only from sources scoring 85+. Fewer, and better. The app's default source."
+    best_uris = [uri for score, _, uri in ranked if score >= BEST_MIN_SCORE][:2000]
+    best_note = (f"Only from sources scoring {BEST_MIN_SCORE}+. Fewer, and better. "
+                 "The app's default source.")
     if len(best_uris) < 100:
         # 源池整体质量下滑时（2026-12 实测：无任何源达到 85 分，最高 81.4），硬阈值会让
         # best 归零。此时退化为「按来源分数取前 2000 条」，并在头部注明真实口径。
-        log(f"⚠️ best: 分数≥85 的配置只有 {len(best_uris)} 条，回退为按来源分数取前 2000 条")
+        log(f"⚠️ best: 分数≥{BEST_MIN_SCORE} 的配置只有 {len(best_uris)} 条，回退为按来源分数取前 2000 条")
         best_uris = everything[:2000]
-        best_note = ("Fallback: no source reached 85 this run — top 2000 configs by source score "
-                     "(sources scored below 85).")
+        best_note = (f"Fallback: no source reached {BEST_MIN_SCORE} this run — top 2000 configs "
+                     f"by source score (sources scored below {BEST_MIN_SCORE}).")
     publish("best", best_uris, best_note)
     index = ["# The subscription bundles this project publishes.",
              "#",
