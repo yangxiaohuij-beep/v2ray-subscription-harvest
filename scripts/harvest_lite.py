@@ -430,6 +430,22 @@ def endpoints_of(text: str, limit: int = 400) -> list[tuple[str, int]]:
     return ordered
 
 
+def tun_detected(timeout: float = 2.0) -> bool:
+    """检测本机是否被 TUN/透明代理「假确认」——会把握手全判成功。
+
+    开 TUN（Clash/Flclash 等）时，连保留地址（TEST-NET-3、1.2.3.4）也会立刻 connect 成功，
+    于是 reachRatio 恒为 1.0、所有源分数虚高（2026-12-19 实测 freev2rayu 769/769 全活）。
+    这里用两个黑洞地址做哨兵：任一能连上，就说明探测口径不可信。
+    """
+    for host, port in (("203.0.113.5", 443), ("198.51.100.7", 80)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def tcp_latency(endpoint: tuple[str, int], timeout: float = 3.0) -> float | None:
     started = time.perf_counter()
     try:
@@ -883,6 +899,9 @@ def stage_prove(args, origin: dict[str, str] | None = None) -> dict:
         log(f"capping new links at {args.max_new} (of {len(raw_pending)} pending) "
             f"— the rest will be picked up on later runs")
     log(f"proving {len(pending)} links, {args.samples} servers sampled from each")
+    if pending and tun_detected():
+        log("⚠️ 检测到本机 TUN/透明代理假确认（连 203.0.113.5 也成功）："
+            "本轮 TCP 探测与 reachRatio 不可信，分数会虚高；建议关闭 TUN 后重跑")
 
     endpoint_owners: dict[tuple[str, int], set[str]] = {}
 

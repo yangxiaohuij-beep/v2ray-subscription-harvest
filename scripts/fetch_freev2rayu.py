@@ -184,6 +184,17 @@ def is_bogus(link: str) -> bool:
     return False
 
 
+def tun_suspected(timeout: float = 2.0) -> bool:
+    """TUN/透明代理会让 TCP 握手「假确认」：连保留地址也秒成功 → 存活率虚高（2026-12-19 实测 769/769）。"""
+    for host, port in (("203.0.113.5", 443), ("198.51.100.7", 80)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def tcp_alive(link: str, timeout: float) -> bool:
     hp = host_port(link)
     if not hp:
@@ -255,6 +266,9 @@ def main() -> int:
     if args.no_probe:
         alive = candidates
     else:
+        if tun_suspected():
+            print("⚠️ 检测到本机 TUN/透明代理假确认（连 203.0.113.5 也成功）："
+                  "下面的 TCP 存活数不可信（会接近 100%），建议关闭 TUN 后重跑")
         with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
             for link, ok in zip(candidates, ex.map(lambda l: tcp_alive(l, args.timeout), candidates)):
                 if ok:
