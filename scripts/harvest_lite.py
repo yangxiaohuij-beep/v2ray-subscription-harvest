@@ -56,6 +56,8 @@ CACHE_DIR = HERE / ".cache"
 
 USER_AGENT = "v2ray-config-harvest/2.0 (+https://github.com/morpheusadam/v2ray-config)"
 PROBE_BYTES = 64 * 1024
+# 「没有 README」的负缓存有效期（天）：避免每天把同一批空仓库重试一遍
+NOREADME_DAYS = 7
 MAX_STALE_DAYS = 12
 FORMAT_VERSION = "v1"
 
@@ -751,16 +753,35 @@ TREE_NAME_HINTS = ("sub", "config", "all", "mix", "vless", "vmess", "trojan",
                    "output", "result", "server")
 
 
+def _noreadme_path(repo: str) -> Path:
+    return CACHE_DIR / "noreadme" / (repo.replace("/", "__") + ".txt")
+
+
 def fetch_readme(repo: str, *, refresh: bool = False) -> str | None:
+    """抓 README；命中缓存直接返回。无 README 的仓库会写负缓存，7 天内不再重试。
+
+    负缓存的原因（2026-12-28 事故）：缺缓存的仓库要把 7 种 README 文件名各自在
+    5 个镜像候选上试一遍，单个仓库能拖到几分钟；126 个这种仓库就把 collect 顶到
+    60 分钟，进而撞穿调度器 3600 秒上限、整轮无产出。
+    """
     cache = CACHE_DIR / "readme" / (repo.replace("/", "__") + ".md")
     if cache.exists() and not refresh:
         return cache.read_text(encoding="utf-8", errors="ignore")
+    neg = _noreadme_path(repo)
+    if neg.exists() and not refresh:
+        if time.time() - neg.stat().st_mtime < NOREADME_DAYS * 86400:
+            return None
     for name in README_NAMES:
-        response = http_get(f"https://raw.githubusercontent.com/{repo}/HEAD/{name}", timeout=25)
+        response = http_get(f"https://raw.githubusercontent.com/{repo}/HEAD/{name}", timeout=12)
         if response and response.ok and response.body.strip():
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(response.text(), encoding="utf-8")
+            if neg.exists():
+                neg.unlink()
             return response.text()
+    if not refresh:
+        neg.parent.mkdir(parents=True, exist_ok=True)
+        neg.write_text(str(int(time.time())), encoding="utf-8")
     return None
 
 

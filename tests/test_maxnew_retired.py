@@ -8,10 +8,14 @@
 import sys
 import tempfile
 import types
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import harvest_lite as H
+
+RECENT = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+OLD = (datetime.now(timezone.utc) - timedelta(days=120)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 FAIL = []
 
@@ -26,8 +30,8 @@ def test_retired_recently():
     tmp = Path(tempfile.mkdtemp()) / "retired.txt"
     tmp.write_text(
         "# header\n"
-        "2026-11-24T00:00:00Z\tno configs for 15d\thttps://x/recent.txt\n"
-        "2026-08-01T00:00:00Z\tnever alive\thttps://x/old.txt\n"
+        f"{RECENT}\tno configs for 15d\thttps://x/recent.txt\n"
+        f"{OLD}\tnever alive\thttps://x/old.txt\n"
         "malformed-line-without-tabs\n",
         encoding="utf-8",
     )
@@ -47,7 +51,7 @@ def test_cap_new_links():
 def test_collect_filter():
     tmp = Path(tempfile.mkdtemp())
     retired = tmp / "retired.txt"
-    retired.write_text("2026-11-25T00:00:00Z\tno configs for 14d\thttps://raw.githubusercontent.com/demo/repo/main/dead.txt\n",
+    retired.write_text(f"{RECENT}\tno configs for 14d\thttps://raw.githubusercontent.com/demo/repo/main/dead.txt\n",
                        encoding="utf-8")
     candidates = tmp / "candidates.txt"
 
